@@ -11,7 +11,7 @@ from PyQt5.QtWidgets import QApplication
 
 from angles import corners
 from selection import constrained_rect, parse_pixels, parse_ratio
-from shapes import Cutout, Segment, polygon_mask
+from shapes import Cutout, Segment, invert_selection, polygon_mask
 
 
 def setUpModule():
@@ -125,3 +125,26 @@ class MaskTests(unittest.TestCase):
             self.assertEqual(filled.alpha[0, 0], 0)
             self.assertEqual(filled.alpha[150, 200], 255)
             self.assertEqual(border.alpha[150, 200], 0)
+
+    def test_invert_rectangle_and_empty_selection(self):
+        rect = QRect(5, 7, 100, 120)
+        bounds, mask = invert_selection(self.screen, rect)
+        self.assertEqual(bounds, self.screen)
+        self.assertEqual(np.count_nonzero(mask.alpha), 800 * 600 - 100 * 120)
+        self.assertEqual(mask.alpha[7, 5], 0)
+        self.assertEqual(mask.alpha[126, 104], 0)
+        self.assertEqual(mask.alpha[127, 105], 255)
+        self.assertEqual(invert_selection(self.screen, self.screen), (QRect(), None))
+
+    def test_invert_background_and_partial_transparency(self):
+        background = np.full((600, 800), 255, dtype=np.uint8)
+        background[24:64, 10:37] = 0
+        background[50, 20] = 60
+        background[24, 10] = 255
+        rect, mask = invert_selection(self.screen, self.screen, Cutout(background))
+        self.assertEqual(rect, QRect(10, 24, 27, 40))
+        self.assertEqual(mask.alpha[26, 10], 195)
+        self.assertEqual(mask.alpha[0, 0], 0)
+        restored_rect, restored = invert_selection(self.screen, rect, mask)
+        self.assertEqual(restored_rect, self.screen)
+        np.testing.assert_array_equal(restored.alpha, background)

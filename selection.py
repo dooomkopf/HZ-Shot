@@ -108,6 +108,8 @@ class Selection(QWidget):
         self.adding = False
         self.fill_inside = False
         self.color_mask = None
+        self.inverse_source = None
+        self.fill_inverse = False
         self.mode = None
         self.points = []
         self.timer = QTimer(self)
@@ -188,7 +190,9 @@ class Selection(QWidget):
             self.hint.setText(hints[self.mode])
             return
         size = f"{self.area.width()}×{self.area.height()}px"
-        if self.start is not None:
+        if self.inverse_source and not self.area.isValid():
+            message = "Maske leer · I zurück"
+        elif self.start is not None:
             message = f"X {self.area.x()}   Y {self.area.y()}   ·   {size}"
             if self.square:
                 message = f"1:1   ·   {size}"
@@ -204,15 +208,20 @@ class Selection(QWidget):
         else:
             message = "Bereich aufziehen"
         self.status.setText(message)
-        if self.auto_active:
+        if self.inverse_source and not self.area.isValid():
+            hint = "I zurück   ·   Esc abbrechen"
+        elif self.auto_active:
             action = f"Rad {self.segment.threshold}" if self.segment else "R Rechteck"
-            hint = f"F Füllen · Strg+Klick hinzufügen · {action}"
+            invert = "I zurück" if self.inverse_source else "I umkehren"
+            hint = f"{invert} · F füllen · Strg+Klick · {action}"
+        elif self.inverse_source:
+            hint = "I zurück   ·   R Rechteck   ·   Enter sofort"
         elif self.mask and self.mask.angles:
-            hint = "W Winkel   ·   R Rechteck   ·   Enter sofort"
+            hint = "W Winkel · I umkehren · R Rechteck"
         elif self.mask:
-            hint = "Verschieben   ·   R Rechteck   ·   Enter sofort"
+            hint = "I umkehren · R Rechteck · Enter sofort"
         else:
-            hint = "F Lasso · P Polygon · A Auto · L Lupe · Enter"
+            hint = "F Lasso · P Polygon · A Auto · I Invers · L Lupe"
         self.hint.setText(hint if self.width() >= 880 else "L Lupe")
 
     def eventFilter(self, obj, event):
@@ -260,6 +269,8 @@ class Selection(QWidget):
             self.field.selectAll()
             return False
         self.mask = self.segment = self.mode = None
+        self.inverse_source = None
+        self.fill_inverse = False
         self.auto_active = self.adding = False
         self.color_mask = None
         self.fill_inside = False
@@ -502,8 +513,10 @@ class Selection(QWidget):
             p.drawLine(a, b)
 
     def update_field(self):
-        self.field.setEnabled(not (self.mode or self.mask))
-        if self.auto_active:
+        self.field.setEnabled(not (self.mode or self.mask or self.inverse_source))
+        if self.inverse_source:
+            self.field.setPlaceholderText("Invertiert + F" if self.fill_inverse else "Invertiert")
+        elif self.auto_active:
             self.field.setPlaceholderText("A · Gefüllt" if self.fill_inside else "A · Farbauswahl")
         else:
             self.field.setPlaceholderText(self.mode or ("Freigestellt" if self.mask else "Breite Höhe"))
@@ -514,6 +527,8 @@ class Selection(QWidget):
         self.adding = False
         self.color_mask = None
         self.fill_inside = False
+        self.inverse_source = None
+        self.fill_inverse = False
         self.wait_for_release = False
         self.mode = mode
         self.pointer = self.mapFromGlobal(QCursor.pos())
@@ -528,6 +543,33 @@ class Selection(QWidget):
         self.show_status()
         self.update()
 
+    def render_inverse(self):
+        from shapes import invert_selection
+        self.last, self.mask = invert_selection(self.rect(), *self.inverse_source)
+        if self.fill_inverse and self.mask:
+            self.mask = self.mask.filled()
+
+    def toggle_inverse(self):
+        if self.inverse_source:
+            self.last, self.mask = self.inverse_source
+            self.inverse_source = None
+            self.field.setText(self.format_text)
+        elif self.last.isValid():
+            self.inverse_source = (self.last, self.mask)
+            self.field.clear()
+            self.render_inverse()
+        else:
+            return
+        self.fill_inverse = False
+        self.refresh_selection()
+
+    def refresh_selection(self):
+        self.area = QRect() if self.mode else self.last
+        self.update_field()
+        self.place_bar()
+        self.hover(self.pointer)
+        self.countdown()
+
     def accept_shape(self, result):
         self.points.clear()
         if result is None:
@@ -541,13 +583,13 @@ class Selection(QWidget):
             self.color_mask = self.mask
             if self.fill_inside:
                 self.mask = self.color_mask.filled()
-        self.area = self.last
+        if self.inverse_source:
+            # Das Mausrad bearbeitet weiter die ursprüngliche Farbauswahl.
+            self.inverse_source = (self.last, self.mask)
+            self.render_inverse()
         self.mode = None
         self.wait_for_release = bool(QApplication.mouseButtons() & Qt.LeftButton)
-        self.update_field()
-        self.place_bar()
-        self.hover(self.pointer)
-        self.countdown()
+        self.refresh_selection()
 
     def close_polygon(self):
         from shapes import polygon_mask
@@ -560,6 +602,11 @@ class Selection(QWidget):
     def shape_click(self, pos):
         if self.auto_active:
             from shapes import Segment
+            if self.inverse_source:
+                # Strg+Klick addiert immer zur gerade sichtbaren Maske.
+                self.color_mask = self.mask
+                self.inverse_source = None
+                self.fill_inside = self.fill_inverse = False
             previous = (self.last, self.color_mask.alpha) if self.adding and self.color_mask else None
             self.segment = Segment(self.desktop, pos, previous)
             self.accept_shape(self.segment.select())
@@ -611,7 +658,7 @@ class Selection(QWidget):
             self.square = bool(event.modifiers() & Qt.ShiftModifier)
             redraw = self.square or event.modifiers() & Qt.ControlModifier
             self.drag = "draw" if redraw else self.hit_test(self.start)
-            if self.mask and self.drag == "draw":
+            if (self.mask or self.inverse_source) and self.drag == "draw":
                 self.begin_shape(None)
                 self.last = QRect()
             if self.fixed_size and self.drag == "draw" and not self.square:
@@ -680,6 +727,15 @@ class Selection(QWidget):
         if self.mask or min(self.area.width(), self.area.height()) >= 2:
             if self.area != self.last:
                 self.segment = None
+                if self.inverse_source:
+                    # Nach Verschieben ist die neue Position maßgeblich.
+                    self.inverse_source = None
+                    self.fill_inverse = self.fill_inside = False
+                    self.ratio = self.fixed_size = None
+                    self.format_text = ""
+                    if self.auto_active:
+                        self.color_mask = self.mask
+                    self.update_field()
             self.last = self.area
             if self.square and self.format_text and self.ratio != (1, 1):
                 self.set_format("")
@@ -702,16 +758,20 @@ class Selection(QWidget):
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Escape:
             self.close()
+        elif event.key() == Qt.Key_I and not event.isAutoRepeat() and self.start is None and not self.mode:
+            self.toggle_inverse()
         elif event.key() == Qt.Key_Control and self.auto_active and not event.isAutoRepeat():
             self.adding = True
             self.countdown()
         elif event.key() == Qt.Key_F and self.auto_active and not event.isAutoRepeat() and self.start is None:
-            self.fill_inside = not self.fill_inside
-            if self.color_mask is not None:
-                self.mask = self.color_mask.filled() if self.fill_inside else self.color_mask
-                self.hover(self.pointer)
-            self.update_field()
-            self.countdown()
+            if self.inverse_source:
+                self.fill_inverse = not self.fill_inverse
+                self.render_inverse()
+            else:
+                self.fill_inside = not self.fill_inside
+                if self.color_mask is not None:
+                    self.mask = self.color_mask.filled() if self.fill_inside else self.color_mask
+            self.refresh_selection()
         elif event.key() in self.MODES and not event.isAutoRepeat() and self.start is None:
             self.begin_shape(self.MODES[event.key()])
         elif event.key() == Qt.Key_R and self.start is None and (self.mode or self.mask):

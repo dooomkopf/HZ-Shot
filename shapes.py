@@ -94,6 +94,21 @@ class Cutout:
         return cls(alpha.copy() if vertices else alpha, vertices)
 
 
+def invert_selection(bounds, rect, mask=None):
+    """Bildschirm minus Auswahl. Nur vollständig transparente Ränder abschneiden."""
+    alpha = np.full((bounds.height(), bounds.width()), 255, dtype=np.uint8)
+    x, y = rect.x() - bounds.x(), rect.y() - bounds.y()
+    alpha[y:y + rect.height(), x:x + rect.width()] = 0 if mask is None else 255 - mask.alpha
+    rows = np.flatnonzero(alpha.any(axis=1))
+    if not rows.size:
+        return QRect(), None
+    cols = np.flatnonzero(alpha.any(axis=0))
+    left, right = int(cols[0]), int(cols[-1]) + 1
+    top, bottom = int(rows[0]), int(rows[-1]) + 1
+    result = QRect(bounds.x() + left, bounds.y() + top, right - left, bottom - top)
+    return result, Cutout(alpha[top:bottom, left:right].copy())
+
+
 def polygon_mask(points, bounds, *, measure=False):
     if measure and len(points) > 1 and points[0] == points[-1]:
         points = points[:-1]
