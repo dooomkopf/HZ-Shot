@@ -73,3 +73,24 @@ class MaskTests(unittest.TestCase):
         self.assertEqual(rect, QRect(10, 10, 50, 50))
         self.assertEqual(mask.alpha[15, 15], 0)
         self.assertEqual(mask.alpha[2, 2], 255)
+
+    def test_add_regions_and_adjust_last_tolerance(self):
+        image = QPixmap(100, 100)
+        image.fill(QColor("black"))
+        painter = QPainter(image)
+        painter.fillRect(60, 60, 20, 20, QColor("red"))
+        painter.fillRect(10, 10, 10, 10, QColor("red"))
+        painter.fillRect(30, 30, 10, 10, QColor("blue"))
+        painter.fillRect(40, 30, 10, 10, QColor(0, 0, 235))
+        painter.end()
+        first, red = Segment(image, QPoint(65, 65)).select()
+        both, reds = Segment(image, QPoint(12, 12), (first, red.alpha)).select()
+        blue = Segment(image, QPoint(32, 32), (both, reds.alpha))
+        for tolerance, expected in ((0, 600), (20, 700), (5, 600)):
+            blue.threshold = tolerance
+            rect, mask = blue.select()
+            self.assertEqual(rect, QRect(10, 10, 70, 70))
+            self.assertEqual(np.count_nonzero(mask.alpha), expected)
+            self.assertEqual(mask.alpha[0, 0], 255)
+            self.assertEqual(mask.alpha[-1, -1], 255)
+            self.assertEqual(mask.alpha[15, 15], 0)

@@ -104,6 +104,8 @@ class Selection(QWidget):
         self.show_angles = True
         self.hover_angle = None
         self.segment = None
+        self.auto_active = False
+        self.adding = False
         self.mode = None
         self.points = []
         self.timer = QTimer(self)
@@ -188,6 +190,8 @@ class Selection(QWidget):
                 message = f"1:1   ·   {size}"
         elif self.wait_for_release:
             message = f"{size}   ·   Maustaste loslassen"
+        elif self.adding:
+            message = f"{size}   ·   Countdown pausiert"
         elif self.last.isValid():
             if self.mask and self.show_angles and self.hover_angle is not None:
                 message = f"Innenwinkel {degree_text(self.hover_angle)}   ·   {self.seconds}s"
@@ -196,8 +200,9 @@ class Selection(QWidget):
         else:
             message = "Bereich aufziehen"
         self.status.setText(message)
-        if self.segment:
-            hint = f"Mausrad · Toleranz {self.segment.threshold}   ·   R Rechteck"
+        if self.auto_active:
+            action = f"Mausrad · Toleranz {self.segment.threshold}" if self.segment else "R Rechteck"
+            hint = f"Strg+Klick hinzufügen   ·   {action}"
         elif self.mask and self.mask.angles:
             hint = "W Winkel   ·   R Rechteck   ·   Enter sofort"
         elif self.mask:
@@ -251,6 +256,7 @@ class Selection(QWidget):
             self.field.selectAll()
             return False
         self.mask = self.segment = self.mode = None
+        self.auto_active = self.adding = False
         self.points.clear()
         self.area = self.last
         self.update_field()
@@ -276,7 +282,7 @@ class Selection(QWidget):
         self.countdown()
 
     def ready_for_countdown(self):
-        return (self.last.isValid() and self.start is None and not self.mode
+        return (self.last.isValid() and self.start is None and not self.mode and not self.adding
                 and not self.wait_for_release and not self.loupe and not self.editing)
 
     def countdown(self):
@@ -495,6 +501,8 @@ class Selection(QWidget):
 
     def begin_shape(self, mode):
         self.timer.stop()
+        self.auto_active = mode == "Automatik"
+        self.adding = False
         self.wait_for_release = False
         self.mode = mode
         self.pointer = self.mapFromGlobal(QCursor.pos())
@@ -533,9 +541,10 @@ class Selection(QWidget):
         self.accept_shape(polygon_mask(self.points, self.rect(), measure=True))
 
     def shape_click(self, pos):
-        if self.mode == "Automatik":
+        if self.auto_active:
             from shapes import Segment
-            self.segment = Segment(self.desktop, pos)
+            previous = (self.last, self.mask.alpha) if self.adding and self.mask else None
+            self.segment = Segment(self.desktop, pos, previous)
             self.accept_shape(self.segment.select())
         elif self.mode == "Polygon":
             if not self.points or self.points[-1] != pos:
@@ -572,6 +581,12 @@ class Selection(QWidget):
                 return
             self.timer.stop()
             self.pointer = event.pos()
+            if self.auto_active:
+                self.adding = bool(event.modifiers() & Qt.ControlModifier)
+                if self.adding or (not event.modifiers() & Qt.ShiftModifier
+                                   and self.hit_test(self.pointer) == "draw"):
+                    self.shape_click(self.pointer)
+                    return
             if self.mode:
                 self.shape_click(self.pointer)
                 return
@@ -580,11 +595,7 @@ class Selection(QWidget):
             redraw = self.square or event.modifiers() & Qt.ControlModifier
             self.drag = "draw" if redraw else self.hit_test(self.start)
             if self.mask and self.drag == "draw":
-                self.begin_shape("Automatik" if self.segment and not redraw else None)
-                if self.mode:
-                    self.start = None
-                    self.shape_click(self.pointer)
-                    return
+                self.begin_shape(None)
                 self.last = QRect()
             if self.fixed_size and self.drag == "draw" and not self.square:
                 # Außenklick setzt die linke obere Ecke, Ziehen verschiebt den Rahmen.
@@ -674,6 +685,9 @@ class Selection(QWidget):
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Escape:
             self.close()
+        elif event.key() == Qt.Key_Control and self.auto_active and not event.isAutoRepeat():
+            self.adding = True
+            self.countdown()
         elif event.key() in self.MODES and not event.isAutoRepeat() and self.start is None:
             self.begin_shape(self.MODES[event.key()])
         elif event.key() == Qt.Key_R and self.start is None and (self.mode or self.mask):
@@ -701,7 +715,10 @@ class Selection(QWidget):
             self.update()
 
     def keyReleaseEvent(self, event):
-        if event.key() == Qt.Key_Shift and not event.isAutoRepeat():
+        if event.key() == Qt.Key_Control and self.adding and not event.isAutoRepeat():
+            self.adding = False
+            self.countdown()
+        elif event.key() == Qt.Key_Shift and not event.isAutoRepeat():
             self.toggle_square(False)
         elif event.key() == Qt.Key_L and not event.isAutoRepeat() and self.loupe_key:
             self.loupe_key = False

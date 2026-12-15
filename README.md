@@ -61,7 +61,7 @@ Im Feld **Format** trennst du Breite und Höhe mit einem Leerzeichen. `16 9` bin
 
 - **F** öffnet das Lasso. Zeichne einen Umriss und lass die Maustaste los.
 - **P** öffnet das Polygon mit automatischer Lupe. Setze Punkte per Klick. Die Rücktaste entfernt den letzten Punkt. Erst Doppelklick oder Enter schließt die Form und startet den Countdown. **W** blendet die Innenwinkel ein oder aus.
-- **A** wählt nach einem Klick eine zusammenhängende Fläche ähnlicher Farbe aus. Das Mausrad ändert die Farbtoleranz, mit Shift in feineren Schritten.
+- **A** wählt nach einem Klick eine zusammenhängende Fläche ähnlicher Farbe aus. Mit **Strg + Klick** fügst du weitere Flächen hinzu, auch in anderen Farben. Solange du Strg hältst, pausiert der Countdown. Das Mausrad ändert nur die Farbtoleranz der zuletzt gewählten Fläche, mit Shift in feineren Schritten.
 - **R** wechselt zum umgebenden Rechteck.
 
 Die PNG bleibt außerhalb der Kontur transparent. Waagerechte und senkrechte Polygonkanten schließen beide Endpunkte vollständig ein. Schräge Kanten und Freihandkonturen werden geglättet.

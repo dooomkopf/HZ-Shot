@@ -67,7 +67,7 @@ def help_dialog():
     grid = QGridLayout(dialog)
     grid.setContentsMargins(26, 22, 26, 20)
     grid.setHorizontalSpacing(24)
-    grid.setVerticalSpacing(5 if QApplication.primaryScreen().availableGeometry().height() < 860 else 9)
+    grid.setVerticalSpacing(4 if QApplication.primaryScreen().availableGeometry().height() < 920 else 9)
     sections = [
         ("Aufnehmen", [
             ("Links- oder Mittelklick aufs Symbol", "Letzten Rahmen anzeigen oder neu aufziehen."),
@@ -86,7 +86,8 @@ def help_dialog():
             ("P · Polygon mit Lupe", "Mausrad zoomt. Rücktaste entfernt den letzten Punkt."),
             ("W · Innenwinkel", "Nach dem Schließen Winkel ein- oder ausblenden."),
             ("Polygon schließen", f"Doppelklick oder Enter startet den Countdown von {DELAY}s."),
-            ("A · Automatik", "Fläche anklicken. Mausrad ändert die Farbtoleranz."),
+            ("A · Automatik", "Fläche anklicken. Mausrad regelt die letzte Auswahl."),
+            ("Strg + Klick im A-Modus", "Fläche hinzufügen. Strg hält den Countdown an."),
             ("R · Rechteck", "Umgebendes Rechteck verwenden."),
         ]),
         ("Rechtsklick aufs Symbol", [

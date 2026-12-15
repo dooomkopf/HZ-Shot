@@ -131,7 +131,9 @@ def automatic_threshold(patch):
 
 class Segment:
     """Zusammenhängende Pixel mit ähnlicher Farbe zum Startpunkt."""
-    def __init__(self, desktop, point):
+    def __init__(self, desktop, point, previous=None):
+        # Nur die bisherige Maske behalten, nicht die vorigen Farbabstände.
+        self.previous = previous
         self.x, self.y = x, y = point.x(), point.y()
         pixels = rgba(desktop)
         self.distance = np.zeros(pixels.shape[:2], dtype=np.uint8)
@@ -147,6 +149,11 @@ class Segment:
 
         labels, _ = label(self.distance <= self.threshold)
         region = labels == labels[self.y, self.x]
+        if self.previous is not None:
+            # Erst nach der Zusammenhangssuche vereinigen. So bleiben bei
+            # Toleranzänderungen alle zuvor markierten Flächen unverändert.
+            rect, alpha = self.previous
+            region[rect.top():rect.bottom() + 1, rect.left():rect.right() + 1] |= alpha > 0
         rows = np.flatnonzero(region.any(axis=1))
         cols = np.flatnonzero(region.any(axis=0))
         left, right = int(cols[0]), int(cols[-1]) + 1
