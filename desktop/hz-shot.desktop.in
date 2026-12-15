@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=HZ-Shot
+Comment=Bereich aufziehen oder die letzte Aufnahme pixelgenau wiederholen
+Exec=@COMMAND@
+Icon=@ICON@
+Categories=Utility;
+Keywords=Screenshot;Bildschirmfoto;Bereich;Aufnahme;
+Terminal=false
+StartupNotify=false
+Actions=Repeat;
+
+[Desktop Action Repeat]
+Name=Gleichen Bereich aufnehmen
+Exec=@COMMAND@ --repeat

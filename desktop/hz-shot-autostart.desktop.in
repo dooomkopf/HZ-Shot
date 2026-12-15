@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=HZ-Shot
+Comment=HZ-Shot als Symbol in der Systemleiste starten
+Exec=@COMMAND@ --tray
+Icon=@ICON@
+Terminal=false
+StartupNotify=false
+X-GNOME-Autostart-enabled=true

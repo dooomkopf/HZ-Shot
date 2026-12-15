@@ -1,0 +1,75 @@
+"""Prüft Geometrie und Masken ohne Zugriff auf den echten Desktop."""
+import os
+import unittest
+
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+
+import numpy as np
+from PyQt5.QtCore import QPoint, QRect, QSize
+from PyQt5.QtGui import QColor, QPainter, QPixmap
+from PyQt5.QtWidgets import QApplication
+
+from angles import corners
+from selection import constrained_rect, parse_pixels, parse_ratio
+from shapes import Cutout, Segment, polygon_mask
+
+
+def setUpModule():
+    global app
+    app = QApplication.instance() or QApplication([])
+
+
+class FormatTests(unittest.TestCase):
+    def test_formats(self):
+        self.assertEqual(parse_ratio("16 9"), (16, 9))
+        self.assertEqual(parse_ratio("1,85"), parse_ratio("1.85 1"))
+        self.assertEqual(parse_pixels("300px 400px", QSize(800, 600)), QSize(300, 400))
+        with self.assertRaises(ValueError):
+            parse_pixels("801px 300px", QSize(800, 600))
+
+    def test_resize_to_screen_edge(self):
+        screen = QRect(0, 0, 1920, 1080)
+        base = QRect(0, 0, 160, 90)
+        self.assertEqual(constrained_rect(screen, base, "se", 2500, 1500, (16, 9)), screen)
+
+
+class MaskTests(unittest.TestCase):
+    screen = QRect(0, 0, 800, 600)
+
+    def test_rectangle_includes_both_endpoints(self):
+        points = [QPoint(200, 210), QPoint(300, 210), QPoint(300, 310), QPoint(200, 310)]
+        rect, mask = polygon_mask(points, self.screen, measure=True)
+        self.assertEqual(rect, QRect(200, 210, 101, 101))
+        self.assertTrue(np.all(mask.alpha == 255))
+
+    def test_concave_shape_and_repeat(self):
+        points = [QPoint(0, 0), QPoint(100, 0), QPoint(100, 40),
+                  QPoint(40, 40), QPoint(40, 90), QPoint(0, 90)]
+        for order in (points, points[::-1]):
+            rect, mask = polygon_mask(order, self.screen, measure=True)
+            self.assertEqual(sorted(abs(a) for _, _, a in corners(order)), [90] * 5 + [270])
+            expected = np.full((91, 101), 255, dtype=np.uint8)
+            expected[41:, 41:] = 0
+            np.testing.assert_array_equal(mask.alpha, expected)
+            np.testing.assert_array_equal(Cutout.decode(mask.encode(), rect, order).alpha, expected)
+
+    def test_mixed_edges(self):
+        points = [QPoint(0, 0), QPoint(100, 0), QPoint(100, 42), QPoint(40, 42), QPoint(0, 87)]
+        _, mask = polygon_mask(points, self.screen, measure=True)
+        self.assertTrue(np.all(mask.alpha[42, 40:] == 255))
+        self.assertTrue(np.all(mask.alpha[:, 0] == 255))
+        slope = mask.alpha[43:, :40]
+        self.assertTrue(np.any((slope > 0) & (slope < 255)))
+
+    def test_segment_excludes_disconnected_pixels_and_holes(self):
+        image = QPixmap(100, 100)
+        image.fill(QColor("black"))
+        painter = QPainter(image)
+        painter.fillRect(10, 10, 50, 50, QColor("white"))
+        painter.fillRect(20, 20, 10, 10, QColor("black"))
+        painter.fillRect(90, 90, 10, 10, QColor("white"))
+        painter.end()
+        rect, mask = Segment(image, QPoint(12, 12)).select()
+        self.assertEqual(rect, QRect(10, 10, 50, 50))
+        self.assertEqual(mask.alpha[15, 15], 0)
+        self.assertEqual(mask.alpha[2, 2], 255)
