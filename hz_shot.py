@@ -82,12 +82,13 @@ def help_dialog():
             ("Enter  /  Esc", "Sofort aufnehmen  /  abbrechen."),
         ]),
         ("Freistellen mit transparentem Hintergrund", [
-            ("F · Lasso", "Umriss ziehen und loslassen."),
+            ("F · Lasso", "Außerhalb des A-Modus einen Umriss ziehen und loslassen."),
             ("P · Polygon mit Lupe", "Mausrad zoomt. Rücktaste entfernt den letzten Punkt."),
             ("W · Innenwinkel", "Nach dem Schließen Winkel ein- oder ausblenden."),
             ("Polygon schließen", f"Doppelklick oder Enter startet den Countdown von {DELAY}s."),
             ("A · Automatik", "Fläche anklicken. Mausrad regelt die letzte Auswahl."),
             ("Strg + Klick im A-Modus", "Fläche hinzufügen. Strg hält den Countdown an."),
+            ("F im A-Modus", "Geschlossene Flächen füllen. Erneut F hebt die Füllung auf."),
             ("R · Rechteck", "Umgebendes Rechteck verwenden."),
         ]),
         ("Rechtsklick aufs Symbol", [

@@ -6,7 +6,7 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 import numpy as np
 from PyQt5.QtCore import QPoint, QRect, QSize
-from PyQt5.QtGui import QColor, QPainter, QPixmap
+from PyQt5.QtGui import QColor, QPainter, QPen, QPixmap
 from PyQt5.QtWidgets import QApplication
 
 from angles import corners
@@ -94,3 +94,34 @@ class MaskTests(unittest.TestCase):
             self.assertEqual(mask.alpha[0, 0], 255)
             self.assertEqual(mask.alpha[-1, -1], 255)
             self.assertEqual(mask.alpha[15, 15], 0)
+
+    def test_fill_preserves_corners_gap_and_original(self):
+        outer = np.zeros((30, 60), dtype=np.uint8)
+        outer[4:26, 1:25] = outer[1:29, 4:22] = 255
+        outer[2:25, 30:58] = 255
+        border = outer.copy()
+        border[5:25, 5:21] = border[4:23, 32:56] = 0
+        mask = Cutout(border.copy())
+        np.testing.assert_array_equal(mask.filled().alpha, outer)
+        np.testing.assert_array_equal(mask.alpha, border)
+        # Ein offener Rahmen bleibt offen, der andere wird gefüllt.
+        border[1:6, 10] = 0
+        outer[:, :25] = border[:, :25]
+        np.testing.assert_array_equal(Cutout(border).filled().alpha, outer)
+
+    def test_fill_antialiased_window_frame(self):
+        image = QPixmap(620, 480)
+        image.fill(QColor("#354563"))
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(QPen(QColor("#ccd4eb"), 1))
+        painter.setBrush(QColor("#1e2740"))
+        painter.drawRoundedRect(QRect(90, 130, 470, 300), 24, 24)
+        painter.end()
+        for point in (QPoint(245, 130), QPoint(90, 224)):
+            rect, border = Segment(image, point).select()
+            filled = border.filled()
+            self.assertLessEqual(rect.width(), 472)
+            self.assertEqual(filled.alpha[0, 0], 0)
+            self.assertEqual(filled.alpha[150, 200], 255)
+            self.assertEqual(border.alpha[150, 200], 0)

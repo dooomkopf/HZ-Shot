@@ -106,6 +106,8 @@ class Selection(QWidget):
         self.segment = None
         self.auto_active = False
         self.adding = False
+        self.fill_inside = False
+        self.color_mask = None
         self.mode = None
         self.points = []
         self.timer = QTimer(self)
@@ -178,10 +180,12 @@ class Selection(QWidget):
         if self.mode:
             message = {"Lasso": "Umriss ziehen und loslassen",
                        "Polygon": "Doppelklick oder Enter schließt",
-                       "Automatik": "Zusammenhängende Fläche anklicken"}
+                       "Automatik": "Rahmen anklicken" if self.fill_inside else "Fläche anklicken"}
             self.status.setText(message[self.mode])
-            self.hint.setText("Mausrad zoomt   ·   ⌫ zurück   ·   Esc" if self.mode == "Polygon"
-                              else "L Lupe   ·   R Rechteck   ·   Esc abbrechen")
+            hints = {"Polygon": "Mausrad zoomt   ·   ⌫ zurück   ·   Esc",
+                     "Automatik": "F Füllung   ·   L Lupe   ·   Esc abbrechen",
+                     "Lasso": "L Lupe   ·   R Rechteck   ·   Esc abbrechen"}
+            self.hint.setText(hints[self.mode])
             return
         size = f"{self.area.width()}×{self.area.height()}px"
         if self.start is not None:
@@ -201,8 +205,8 @@ class Selection(QWidget):
             message = "Bereich aufziehen"
         self.status.setText(message)
         if self.auto_active:
-            action = f"Mausrad · Toleranz {self.segment.threshold}" if self.segment else "R Rechteck"
-            hint = f"Strg+Klick hinzufügen   ·   {action}"
+            action = f"Rad {self.segment.threshold}" if self.segment else "R Rechteck"
+            hint = f"F Füllen · Strg+Klick hinzufügen · {action}"
         elif self.mask and self.mask.angles:
             hint = "W Winkel   ·   R Rechteck   ·   Enter sofort"
         elif self.mask:
@@ -257,6 +261,8 @@ class Selection(QWidget):
             return False
         self.mask = self.segment = self.mode = None
         self.auto_active = self.adding = False
+        self.color_mask = None
+        self.fill_inside = False
         self.points.clear()
         self.area = self.last
         self.update_field()
@@ -497,12 +503,17 @@ class Selection(QWidget):
 
     def update_field(self):
         self.field.setEnabled(not (self.mode or self.mask))
-        self.field.setPlaceholderText(self.mode or ("Freigestellt" if self.mask else "Breite Höhe"))
+        if self.auto_active:
+            self.field.setPlaceholderText("A · Gefüllt" if self.fill_inside else "A · Farbauswahl")
+        else:
+            self.field.setPlaceholderText(self.mode or ("Freigestellt" if self.mask else "Breite Höhe"))
 
     def begin_shape(self, mode):
         self.timer.stop()
         self.auto_active = mode == "Automatik"
         self.adding = False
+        self.color_mask = None
+        self.fill_inside = False
         self.wait_for_release = False
         self.mode = mode
         self.pointer = self.mapFromGlobal(QCursor.pos())
@@ -524,6 +535,12 @@ class Selection(QWidget):
             self.update()
             return
         self.last, self.mask = result
+        if self.auto_active:
+            # Nur die Anzeige und Aufnahme füllen. Das Original bleibt für
+            # Strg+Klick, Mausrad und das Zurückschalten mit F erhalten.
+            self.color_mask = self.mask
+            if self.fill_inside:
+                self.mask = self.color_mask.filled()
         self.area = self.last
         self.mode = None
         self.wait_for_release = bool(QApplication.mouseButtons() & Qt.LeftButton)
@@ -543,7 +560,7 @@ class Selection(QWidget):
     def shape_click(self, pos):
         if self.auto_active:
             from shapes import Segment
-            previous = (self.last, self.mask.alpha) if self.adding and self.mask else None
+            previous = (self.last, self.color_mask.alpha) if self.adding and self.color_mask else None
             self.segment = Segment(self.desktop, pos, previous)
             self.accept_shape(self.segment.select())
         elif self.mode == "Polygon":
@@ -687,6 +704,13 @@ class Selection(QWidget):
             self.close()
         elif event.key() == Qt.Key_Control and self.auto_active and not event.isAutoRepeat():
             self.adding = True
+            self.countdown()
+        elif event.key() == Qt.Key_F and self.auto_active and not event.isAutoRepeat() and self.start is None:
+            self.fill_inside = not self.fill_inside
+            if self.color_mask is not None:
+                self.mask = self.color_mask.filled() if self.fill_inside else self.color_mask
+                self.hover(self.pointer)
+            self.update_field()
             self.countdown()
         elif event.key() in self.MODES and not event.isAutoRepeat() and self.start is None:
             self.begin_shape(self.MODES[event.key()])

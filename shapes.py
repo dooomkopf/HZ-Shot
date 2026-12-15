@@ -62,6 +62,15 @@ class Cutout:
         painter.drawImage(rect.topLeft(), self.shade)
         painter.drawImage(rect.x() - 2, rect.y() - 2, self.outline)
 
+    def filled(self):
+        """Nur eingeschlossene Löcher füllen, Außenkontur und Zwischenräume erhalten."""
+        from scipy.ndimage import binary_fill_holes
+
+        inside = binary_fill_holes(self.alpha > 0)
+        if not np.any(inside & (self.alpha == 0)):
+            return self
+        return Cutout(inside.astype(np.uint8) * 255)
+
     def apply(self, pixmap):
         pixels = rgba(pixmap).copy()
         pixels[:, :, 3] = self.alpha
@@ -129,6 +138,27 @@ def automatic_threshold(patch):
     return min(80, int(best[0]) + 6, int(best[len(best) // 2]))
 
 
+def thin_line(pixels, x, y):
+    """Erkennt gerade, kontrastreiche Linien von höchstens drei Pixeln Breite."""
+    center = pixels[y, x, :3].astype(np.int16)
+    if not (3 <= y < pixels.shape[0] - 3 and 3 <= x < pixels.shape[1] - 3):
+        return None
+    for dx, dy in ((1, 0), (0, 1)):
+        along = pixels[[y-3*dy, y+3*dy], [x-3*dx, x+3*dx], :3]
+        if np.abs(along - center).max() > 2:
+            continue
+        sides = pixels[[y-2*dx, y+2*dx], [x-2*dy, x+2*dy], :3]
+        delta = center - sides
+        # Auf beiden Seiten muss derselbe Farbkanal heller bzw. dunkler sein.
+        contrast = np.maximum(delta.min(axis=0), -delta.max(axis=0)).max()
+        if contrast >= 24:
+            # Bei einer geglätteten Linie kann der Klick auf einem halb
+            # gedeckten Pixel liegen. In der Rundung ist die Farbe oft kräftiger.
+            strong = np.clip(center + delta.sum(axis=0) // 2, 0, 255)
+            return strong, int(contrast) // 2
+    return None
+
+
 class Segment:
     """Zusammenhängende Pixel mit ähnlicher Farbe zum Startpunkt."""
     def __init__(self, desktop, point, previous=None):
@@ -136,18 +166,25 @@ class Segment:
         self.previous = previous
         self.x, self.y = x, y = point.x(), point.y()
         pixels = rgba(desktop)
+        line = thin_line(pixels, x, y)
+        self.connectivity = np.ones((3, 3), dtype=bool) if line else None
         self.distance = np.zeros(pixels.shape[:2], dtype=np.uint8)
         for channel in range(3):
             values = pixels[:, :, channel].astype(np.int16)
-            values -= values[y, x].item()
-            np.maximum(self.distance, np.abs(values), out=self.distance, casting="unsafe")
+            seed = values[y, x].item()
+            if line:
+                lo, hi = sorted((seed, int(line[0][channel])))
+                difference = np.maximum(values - hi, lo - values)
+            else:
+                difference = np.abs(values - seed)
+            np.maximum(self.distance, difference, out=self.distance, casting="unsafe")
         sample = self.distance[max(0, y-96):y+97, max(0, x-96):x+97]
-        self.threshold = automatic_threshold(sample)
+        self.threshold = line[1] if line else automatic_threshold(sample)
 
     def select(self):
         from scipy.ndimage import label
 
-        labels, _ = label(self.distance <= self.threshold)
+        labels, _ = label(self.distance <= self.threshold, structure=self.connectivity)
         region = labels == labels[self.y, self.x]
         if self.previous is not None:
             # Erst nach der Zusammenhangssuche vereinigen. So bleiben bei
