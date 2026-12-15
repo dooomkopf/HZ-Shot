@@ -82,11 +82,18 @@ class ViewerChoice(QComboBox):
 
     def open_image(self, path):
         key = self.currentData()
+        app = self.apps.get(key)
+        if not key and Gio:
+            app = Gio.AppInfo.get_default_for_type("image/png", False)
+        program = app.get_executable() if app else key
+        if program and Path(program).name == "feh":
+            # Ohne weitere Dateinamen lädt feh den ganzen Ordner ab dem gewählten Bild.
+            return QProcess.startDetached(program, ["--sort", "mtime", "--start-at", str(path)])
         if not key:
             return QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
-        if key in self.apps:
+        if app:
             try:
-                return self.apps[key].launch([Gio.File.new_for_path(str(path))], None)
+                return app.launch([Gio.File.new_for_path(str(path))], None)
             except GLib.Error:
                 return False
         return QProcess.startDetached(key, [str(path)])

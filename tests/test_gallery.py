@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
@@ -46,6 +46,21 @@ class GalleryTests(unittest.TestCase):
             launch.assert_called_once_with(str(program), [str(self.path)])
         program.unlink()
         self.assertEqual(ViewerChoice().currentData(), "")
+
+    def test_feh_browses_folder_from_selected_image(self):
+        choice = ViewerChoice()
+        app = Mock()
+        app.get_executable.return_value = "feh"
+        choice.apps["feh.desktop"] = app
+        choice.addItem("Feh", "feh.desktop")
+        choice.addItem("Eigener Pfad", "/opt/bin/feh")
+        for key, program in (("", "feh"), ("feh.desktop", "feh"), ("/opt/bin/feh", "/opt/bin/feh")):
+            with self.subTest(key=key), patch("viewers.Gio") as gio, patch("viewers.QProcess.startDetached") as launch:
+                gio.AppInfo.get_default_for_type.return_value = app
+                choice.setCurrentIndex(choice.findData(key))
+                choice.open_image(self.path)
+                launch.assert_called_once_with(program, ["--sort", "mtime", "--start-at", str(self.path)])
+        app.launch.assert_not_called()
 
     def test_double_click_cancels_copy(self):
         gallery = Gallery(self.folder, self.path)

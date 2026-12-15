@@ -58,6 +58,8 @@ Zum Entfernen der Einträge lösche die erzeugten Dateien `hz-shot.desktop`. Sie
 
 Ein Doppelklick öffnet die Originaldatei und lässt beide Zwischenablagen unverändert. Beim ersten Mal ist der Systemstandard eingestellt. HZ-Shot merkt sich deine Wahl über Neustarts hinweg, ohne die Zuordnung für PNG-Dateien zu ändern. Unter **Anderes Programm …** kannst du eine ausführbare Datei auswählen. Ein Einzelklick kopiert nach Ablauf der Doppelklickzeit, **Enter** kopiert sofort.
 
+Bei **feh** startet die Ansicht mit dem angeklickten Bild. Mit **←** und **→** blätterst du durch alle Bilder im selben Ordner, nach Änderungszeit sortiert wie in der Gallery.
+
 Im Feld **Format** legen `4/3`, `16:9`, `1.5` oder `300 400` das Seitenverhältnis fest. Auch Dezimalkommas sind möglich. Mit `100px 200px` fixierst du die Größe auf `100px x 200px`. **Enter** bestätigt die Eingabe, **Frei** hebt die Bindung auf.
 
 ### Freistellen
