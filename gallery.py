@@ -2,11 +2,13 @@
 from collections import OrderedDict
 from datetime import datetime
 
-from PyQt5.QtCore import QObject, QRunnable, QSize, Qt, QThreadPool, pyqtSignal, pyqtSlot
+from PyQt5.QtCore import QObject, QRunnable, QSize, Qt, QThreadPool, QTimer, pyqtSignal, pyqtSlot
 from PyQt5.QtGui import QColor, QIcon, QImage, QImageReader, QPainter, QPen, QPixmap
 from PyQt5.QtWidgets import (QApplication, QDialog, QHBoxLayout, QLabel, QListView,
                              QListWidget, QListWidgetItem, QPushButton, QStyle,
                              QStyledItemDelegate, QVBoxLayout)
+
+from viewers import ViewerChoice
 
 
 class Result(QObject):
@@ -125,6 +127,13 @@ class Gallery(QDialog):
             QPushButton { color: #e2e8ef; background: #2b323b; border: none;
                           border-radius: 6px; font-size: 20px; }
             QPushButton:hover { background: #435160; }
+            QComboBox { combobox-popup: 0; color: #eaf0f6; background: #273139; border: 1px solid #48645d;
+                        border-radius: 6px; padding: 6px 10px; font-size: 14px; }
+            QComboBox:hover, QComboBox:focus { border-color: #51dbc7; }
+            QComboBox QAbstractItemView { background: #20252c; color: #eaf0f6;
+                        selection-background-color: #087447; selection-color: white;
+                        border: 1px solid #48645d; outline: none; }
+            QComboBox QAbstractItemView::item { padding: 5px 8px; }
             QListWidget { background: transparent; border: none; outline: none; font-size: 13px; }
             QScrollBar:vertical { width: 12px; background: #161a20; }
             QScrollBar::handle:vertical { background: #586574; border-radius: 5px; min-height: 36px; }
@@ -157,8 +166,16 @@ class Gallery(QDialog):
         header.addWidget(title)
         header.addWidget(QLabel(f"{len(shots)} " + ("Aufnahme" if len(shots) == 1 else "Aufnahmen")))
         header.addStretch()
-        self.hint = QLabel("Klick kopiert Bild und Pfad   ·   Esc schließt" if shots else "")
+        hint = "Doppelklick öffnet mit"
+        if self.width() >= 920:
+            hint = "Klick kopiert Bild und Pfad   ·   " + hint
+        self.hint = QLabel(hint)
         header.addWidget(self.hint)
+        self.viewer = ViewerChoice()
+        self.viewer.setMaximumWidth(240)
+        self.viewer.currentIndexChanged.connect(lambda: self.hint.setText(hint))
+        self.viewer.error.connect(self.hint.setText)
+        header.addWidget(self.viewer)
         close = QPushButton("×")
         close.setFixedSize(34, 34)
         close.setToolTip("Schließen (Esc)")
@@ -170,7 +187,12 @@ class Gallery(QDialog):
         self.grid = Grid(shots, self.width() - 36)
         if shots:
             layout.addWidget(self.grid)
-            self.grid.itemClicked.connect(self.pick)
+            # Erst nach Ablauf der Doppelklickzeit darf der Einzelklick kopieren.
+            self.click_timer = QTimer(self, singleShot=True)
+            self.click_timer.setTimerType(Qt.PreciseTimer)
+            self.click_timer.timeout.connect(lambda: self.pick(self.clicked_item))
+            self.grid.itemClicked.connect(self.schedule_pick)
+            self.grid.itemDoubleClicked.connect(self.open_image)
             self.grid.setFocus()
         else:
             empty = QLabel("Noch keine Screenshots in Bilder/HZ-Shot")
@@ -185,6 +207,18 @@ class Gallery(QDialog):
         else:
             super().keyPressEvent(event)
 
+    def schedule_pick(self, item):
+        self.clicked_item = item
+        self.click_timer.start(QApplication.doubleClickInterval())
+
+    def open_image(self, item):
+        self.click_timer.stop()
+        path = self.grid.shots[self.grid.row(item)][1]
+        if not path.is_file() or not self.viewer.open_image(path):
+            self.hint.setText("Öffnen fehlgeschlagen")
+            return
+        self.accept()
+
     def pick(self, item):
         if item is None:
             return
@@ -198,5 +232,7 @@ class Gallery(QDialog):
         self.accept()
 
     def done(self, result):
+        if self.grid.shots:
+            self.click_timer.stop()
         self.grid.pool.clear()
         super().done(result)

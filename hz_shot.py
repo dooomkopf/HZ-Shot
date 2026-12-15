@@ -18,6 +18,7 @@ from selection import DELAY, Selection
 
 FOLDER = Path.home() / "Bilder" / "HZ-Shot"
 RESTART = 42
+TRAY_DOUBLE_CLICK_MS = 180
 STATE = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "bereichshot" / "bereich.json"
 SERVICE = "local.Bereichshot"
 ICON = Path(__file__).resolve().with_name("bereichshot.svg")
@@ -93,7 +94,7 @@ def help_dialog():
             ("R · Rechteck", "Umgebendes Rechteck verwenden."),
         ]),
         ("Rechtsklick aufs Symbol", [
-            ("Gallery", "Vorschau anklicken, um Originalbild und Pfad zu kopieren."),
+            ("Gallery", "Klick kopiert Bild und Pfad. Doppelklick öffnet im gewählten Betrachter."),
             ("Bilderordner", "~/Bilder/HZ-Shot/ öffnen."),
         ]),
         ("Einfügen nach Aufnahme oder Galerieauswahl", [
@@ -128,6 +129,8 @@ class Tool(QObject):
         super().__init__()
         self.selection = None
         self.gallery = None
+        self.double_click_interval = QApplication.doubleClickInterval()
+        QApplication.setDoubleClickInterval(TRAY_DOUBLE_CLICK_MS)  # Rasche Wiederholungen im Tray einzeln erfassen.
         self.help_window = help_dialog()
         self.pending = False
         self.tray = QSystemTrayIcon(QIcon(str(ICON)), self)
@@ -181,6 +184,7 @@ class Tool(QObject):
             return
         self.help_window.hide()
         if self.gallery is None:
+            QApplication.setDoubleClickInterval(self.double_click_interval)
             self.gallery = Gallery(FOLDER, ICON)
             self.gallery.chosen.connect(self.copy_shot)
             self.gallery.destroyed.connect(self.gallery_closed)
@@ -189,6 +193,7 @@ class Tool(QObject):
         self.gallery.activateWindow()
 
     def gallery_closed(self):
+        QApplication.setDoubleClickInterval(TRAY_DOUBLE_CLICK_MS)
         self.gallery = None
 
     def show_selection(self):
@@ -267,7 +272,6 @@ def main():
     QApplication.setAttribute(Qt.AA_DisableHighDpiScaling)
     app = QApplication(["HZ-Shot"])
     app.setApplicationName("HZ-Shot")
-    app.setDoubleClickInterval(180)  # Rasche Wiederholungen im Tray einzeln erfassen.
     app.setQuitOnLastWindowClosed(False)
     if app.platformName() != "xcb" or os.getenv("XDG_SESSION_TYPE") == "wayland":
         sys.exit("HZ-Shot benötigt X11.")
