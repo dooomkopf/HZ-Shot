@@ -56,7 +56,7 @@ class Tiles(QStyledItemDelegate):
                 target = pixmap.rect()
                 target.moveCenter(photo.center())
                 painter.drawPixmap(target.topLeft(), pixmap)
-                painter.drawText(label, Qt.AlignRight | Qt.AlignVCenter, f"{size.width()}×{size.height()}px")
+                painter.drawText(label, Qt.AlignRight | Qt.AlignVCenter, f"{size.width()}px x {size.height()}px")
         painter.setPen(QColor("#eaf0f6"))
         painter.drawText(label, Qt.AlignLeft | Qt.AlignVCenter, index.data())
         painter.restore()

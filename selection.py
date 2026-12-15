@@ -10,16 +10,17 @@ from PyQt5.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit
 from angles import degree_text, live_angles, paint_angles
 
 DELAY = 5
+SEPARATOR = r"(?:\s*[/x×:]\s*|\s+)"
 
 
 def parse_pixels(text, bounds):
     """Feste Bildgröße, z. B. 300px 400px."""
-    match = re.fullmatch(r"\s*([0-9]+)(?:\s*px)?\s+([0-9]+)\s*px\s*", text, re.I)
+    match = re.fullmatch(rf"\s*([0-9]+)(?:\s*px)?{SEPARATOR}([0-9]+)\s*px\s*", text, re.I)
     if not match:
         return None
     w, h = map(int, match.groups())
     if not (2 <= w <= bounds.width() and 2 <= h <= bounds.height()):
-        raise ValueError(f"Größe von 2×2px bis {bounds.width()}×{bounds.height()}px")
+        raise ValueError(f"2px x 2px bis {bounds.width()}px x {bounds.height()}px")
     return QSize(w, h)
 
 
@@ -28,7 +29,7 @@ def parse_ratio(text):
     if not text.strip():
         return None
     number = r"([0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)"
-    match = re.fullmatch(rf"\s*{number}(?:\s+{number})?\s*", text)
+    match = re.fullmatch(rf"\s*{number}(?:{SEPARATOR}{number})?\s*", text, re.I)
     if not match:
         raise ValueError
     width, height = (Fraction(value.replace(",", ".")) for value in match.groups("1"))
@@ -145,7 +146,8 @@ class Selection(QWidget):
         layout = QHBoxLayout(self.bar)
         layout.setContentsMargins(14, 7, 14, 7)
         layout.setSpacing(9)
-        layout.addWidget(QLabel("Format"))
+        self.format_label = QLabel("Format")
+        layout.addWidget(self.format_label)
         self.field = QLineEdit()
         self.field.setFocusPolicy(Qt.ClickFocus)
         self.field.setContextMenuPolicy(Qt.NoContextMenu)
@@ -154,6 +156,7 @@ class Selection(QWidget):
         self.field.setAlignment(Qt.AlignCenter)
         self.field.setFixedWidth(156)
         self.field.installEventFilter(self)
+        self.format_label.installEventFilter(self)
         layout.addWidget(self.field)
         clear = QPushButton("Frei")
         clear.setFocusPolicy(Qt.NoFocus)
@@ -176,8 +179,8 @@ class Selection(QWidget):
 
     def show_status(self):
         if self.editing:
-            self.status.setText("16 9, Dezimalzahl oder 300px 400px")
-            self.hint.setText("Enter übernehmen   ·   Esc zurück")
+            self.status.setText("Beispiele   4/3, 16:9, 1.5, 300 400, 100px 200px")
+            self.hint.setText("Enter bestätigen   ·   Esc zurück")
             return
         if self.mode:
             message = {"Lasso": "Umriss ziehen und loslassen",
@@ -189,7 +192,7 @@ class Selection(QWidget):
                      "Lasso": "L Lupe   ·   R Rechteck   ·   Esc abbrechen"}
             self.hint.setText(hints[self.mode])
             return
-        size = f"{self.area.width()}×{self.area.height()}px"
+        size = f"{self.area.width()}px x {self.area.height()}px"
         if self.inverse_source and not self.area.isValid():
             message = "Maske leer · I zurück"
         elif self.start is not None:
@@ -225,9 +228,9 @@ class Selection(QWidget):
         self.hint.setText(hint if self.width() >= 880 else "L Lupe")
 
     def eventFilter(self, obj, event):
-        if obj is self.field:
+        if obj is self.field or obj is self.format_label:
             if event.type() == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
-                if not self.editing:
+                if self.field.isEnabled() and not self.editing:
                     self.timer.stop()
                     self.editing = True
                     self.field.setFocus()
@@ -514,6 +517,7 @@ class Selection(QWidget):
 
     def update_field(self):
         self.field.setEnabled(not (self.mode or self.mask or self.inverse_source))
+        self.format_label.setCursor(Qt.PointingHandCursor if self.field.isEnabled() else Qt.ArrowCursor)
         if self.inverse_source:
             self.field.setPlaceholderText("Invertiert + F" if self.fill_inverse else "Invertiert")
         elif self.auto_active:

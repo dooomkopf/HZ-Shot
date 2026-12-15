@@ -55,7 +55,7 @@ Zum Entfernen der Einträge lösche die erzeugten Dateien `hz-shot.desktop`. Sie
 | Sofort aufnehmen oder abbrechen | Enter oder Esc |
 | Frühere Aufnahme kopieren | Rechtsklick auf das Symbol, **Gallery** öffnen und Bild anklicken |
 
-Im Feld **Format** trennst du Breite und Höhe mit einem Leerzeichen. `16 9` bindet das Seitenverhältnis. `300px 400px` fixiert die Abmessungen. Auch ein einzelner Quotient wie `1,85` ist möglich. **Enter** bestätigt die Eingabe, **Frei** hebt die Bindung auf.
+Im Feld **Format** legen `4/3`, `16:9`, `1.5` oder `300 400` das Seitenverhältnis fest. Auch Dezimalkommas sind möglich. Mit `100px 200px` fixierst du die Größe auf `100px x 200px`. **Enter** bestätigt die Eingabe, **Frei** hebt die Bindung auf.
 
 ### Freistellen
 

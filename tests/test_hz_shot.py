@@ -27,6 +27,16 @@ class FormatTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_pixels("801px 300px", QSize(800, 600))
 
+    def test_format_examples(self):
+        for text, ratio in (("4/3", (4, 3)), ("16:9", (16, 9)), ("1.5", (3, 2)), ("300 400", (3, 4))):
+            self.assertIsNone(parse_pixels(text, QSize(1920, 1080)))
+            self.assertEqual(parse_ratio(text), ratio)
+        for text in ("100px 200px", "100px/200px", "100px:200px", "100px x 200px"):
+            self.assertEqual(parse_pixels(text, QSize(1920, 1080)), QSize(100, 200))
+        for text in ("16::9", "4/0", "1/2/3"):
+            with self.assertRaises(ValueError):
+                parse_ratio(text)
+
     def test_resize_to_screen_edge(self):
         screen = QRect(0, 0, 1920, 1080)
         base = QRect(0, 0, 160, 90)
